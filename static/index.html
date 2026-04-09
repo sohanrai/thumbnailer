@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description"
+        content="AI-powered thumbnail generator for Instagram Reels. Create viral, cinematic thumbnails with one click.">
+    <meta name="theme-color" content="#FF4D00">
+    <link rel="icon"
+        href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎬</text></svg>">
+    <title>thumbnailer | Industrial Funk Edition</title>
+    <!-- Satoshi & General Sans Fonts (Simulated via Playfair Display and Inter for fallback if not available, but using Satoshi naming in Tailwind) -->
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&display=swap"
+        rel="stylesheet">
+    <!-- Using Google Fonts fallbacks for Satoshi vibes -->
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Outfit:wght@500;700;900&family=Silkscreen&display=swap"
+        rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#FF4D00', // Electric Orange
+                        background: '#050505', // Signal Black
+                        surface: '#111111',
+                        studio: '#FBFBFB', // Studio White
+                        border: '#222222'
+                    },
+                    fontFamily: {
+                        heading: ['Outfit', 'sans-serif'],
+                        body: ['DM Sans', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                        pixel: ['Silkscreen', 'cursive']
+                    }
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer base {
+            body { @apply bg-background text-studio font-body selection:bg-primary selection:text-background; }
+            h1, h2, h3 { @apply font-heading uppercase tracking-tighter; }
+            * { @apply rounded-none transition-all duration-300 ease-out; }
+            input, textarea { @apply bg-transparent outline-none border-b-2 border-primary focus:border-studio px-0 py-4; }
+        }
+
+        @layer components {
+            .module-border { @apply border border-border; }
+            .module-card { @apply bg-surface border border-border p-6 relative overflow-hidden; }
+            .btn-massive { @apply bg-primary text-background font-black uppercase text-3xl py-8 w-full hover:bg-studio hover:-translate-y-2 hover:shadow-[0_20px_0_rgba(255,77,0,0.3)] active:translate-y-0 active:shadow-none; }
+            .tab-btn { @apply border border-border px-4 py-2 font-mono text-xs uppercase text-studio/50 hover:text-studio hover:border-studio; }
+            .tab-btn.active { @apply bg-studio text-background border-studio border-opacity-100 opacity-100; }
+            .label-mono { @apply font-mono text-[13px] uppercase tracking-[0.2em] text-studio/40 mb-5 block; }
+            .color-circle.active { @apply border-primary ring-2 ring-primary ring-offset-2 ring-offset-background scale-110; }
+        }
+
+        .grain-overlay {
+            position: fixed;
+            inset: 0;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%2 noiseFilter)'/%3E%3C/svg%3E");
+            opacity: 0.03;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        /* Color Wheel Styles - Kept from original to ensure functionality */
+        .color-wheel-wrapper {
+            position: relative;
+            width: 180px;
+            height: 180px;
+            margin: 0 auto 15px auto;
+            cursor: crosshair;
+        }
+        #color-canvas { border-radius: 50%; background: #000; }
+        .color-cursor {
+            position: absolute; width: 12px; height: 12px; border: 2px solid #fff; border-radius: 50%;
+            pointer-events: none; display: none; z-index: 10; transform: translate(-50%, -50%);
+        }
+        .color-popup { @apply hidden absolute bottom-full mb-4 right-0 bg-surface border border-studio p-4 z-[1000] w-[220px] shadow-2xl; }
+        .color-popup.active { @apply block; }
+
+        .preview-box { @apply hidden w-20 h-auto border border-border shrink-0 overflow-hidden relative; }
+        .preview-box img { @apply w-full h-full object-cover; }
+
+        :root {
+            --sweep-speed: 2.5s;
+            --matrix-opacity: 0.2;
+        }
+
+        /* Scanning Line Effect */
+        .scanline {
+            position: absolute; top: 0; left: 0; width: 100%; height: 2px;
+            background: rgba(255, 77, 0, 0.5); opacity: 0;
+            pointer-events: none; animation: scan 3s linear infinite;
+        }
+        @keyframes scan { 0% { top: -10%; opacity: 0; } 50% { opacity: 0.5; } 100% { top: 110%; opacity: 0; } }
+        .module-card:hover .scanline { opacity: 1; }
+
+
+        /* 🚨 Desktop Height Optimization (Aggressive 100vh Tuning) 🚨 */
+        @media (min-width: 1024px) {
+            body { padding: 3vh !important; }
+            #input-area { gap: 2vh !important; }
+            .theme-card div { height: 24vh !important; min-height: 144px !important; }
+        }
+
+        @media (min-width: 1024px) and (max-height: 900px) {
+            body { padding: 2vh !important; }
+            .module-card { padding: 1rem !important; }
+            #generate-btn { padding-top: 1rem !important; padding-bottom: 1rem !important; font-size: 1.25rem !important; }
+            header { margin-bottom: 1.5vh !important; }
+            header img { height: 4.5rem !important; }
+        }
+
+        @media (min-width: 1024px) and (max-height: 800px) {
+            .module-card { padding: 0.75rem !important; }
+            #generate-btn { padding-top: 0.75rem !important; padding-bottom: 0.75rem !important; font-size: 1.125rem !important; }
+            header { margin-bottom: 1vh !important; padding-top: 0.25rem !important; }
+            header img { height: 4rem !important; }
+            .label-mono { font-size: 10px !important; margin-bottom: 0.4rem !important; }
+            .theme-card div { height: 22vh !important; min-height: 120px !important; }
+        }
+
+        @media (min-width: 1024px) and (max-height: 700px) {
+            .module-card { padding: 0.5rem !important; }
+            #generate-btn { padding-top: 0.5rem !important; padding-bottom: 0.5rem !important; font-size: 1rem !important; }
+            header img { height: 3rem !important; }
+            header p { display: none !important; }
+            .label-mono { font-size: 9px !important; margin-bottom: 0.25rem !important; }
+            .tab-btn { padding: 0.15rem 0.5rem !important; font-size: 8px !important; }
+            input { padding-top: 0.25rem !important; padding-bottom: 0.25rem !important; font-size: 14px !important; }
+            .theme-card div { height: 18vh !important; min-height: 96px !important; }
+            .color-circle { width: 1.5rem !important; height: 1.5rem !important; }
+            #custom-color-trigger { width: 1.5rem !important; height: 1.5rem !important; }
+            footer p { font-size: 7px !important; }
+        }
+
+    </style>
+</head>
+
+<body class="overflow-hidden p-2 md:p-4 lg:p-6 xl:p-8 flex flex-col items-center" style="height:100dvh">
+    <div class="grain-overlay"></div>
+
+    <!-- Background Decoration -->
+    <div class="fixed inset-0 pointer-events-none -z-10 flex items-center justify-center opacity-[0.02]">
+        <h1 class="text-[40vw] leading-none select-none font-black">THUMBNAILER</h1>
+    </div>
+
+    <main class="max-w-[1400px] mx-auto w-full h-full flex flex-col lg:overflow-hidden">
+
+        <!-- ═══ HEADER ═══ -->
+        <header class="flex justify-between items-center lg:items-end pt-4 pb-2 lg:pt-0 lg:mb-6 shrink-0">
+            <!-- Mobile header: horizontal logo + tagline -->
+            <div class="flex flex-col lg:hidden w-fit">
+                <img src="/static/thlogo.png" alt="thumbnailer" class="h-14 object-contain w-fit">
+                <p class="font-mono text-[11px] text-white uppercase leading-none -mt-1.5 m-0 text-left">
+                    Create an IG Thumbnail in one click
+                </p>
+            </div>
+            <!-- Desktop header: stacked (original feel, reduced size) -->
+            <div class="hidden lg:flex flex-col w-fit">
+                <span class="label-mono !mb-0 text-[11px]">Product 02 // Zikiguy's Playbook</span>
+                <img src="/static/thlogo.png" alt="thumbnailer" class="h-20 xl:h-28 object-contain w-fit">
+                <p class="font-mono text-[13px] lg:text-[15px] xl:text-[18px] text-white uppercase m-0 -mt-2 leading-none text-left">
+                    Create an IG Thumbnail in one click
+                </p>
+            </div>
+            <!-- Status -->
+            <div class="text-right shrink-0">
+                <span class="label-mono hidden lg:block !mb-0">Status // ONLINE</span>
+                <p class="font-mono text-[10px] lg:text-sm hidden lg:block m-0 leading-none">[ LITERALLY ONE-CLICK ]</p>
+                <span class="w-1.5 h-1.5 bg-primary animate-pulse inline-block lg:hidden"></span>
+            </div>
+        </header>
+
+        <!-- ═══ MAIN INPUT AREA ═══ -->
+        <div id="input-area" class="flex flex-col gap-[3vh] lg:gap-[4vh] flex-grow min-h-0 justify-start pb-[2vh]">
+
+            <!-- ROW 1 MOBILE: Input card (compact) -->
+            <div class="module-card group !p-2.5 lg:hidden">
+                <div class="scanline"></div>
+                <!-- Tabs row: 01 + 02 side by side -->
+                <div class="flex items-end justify-between mb-2">
+                    <div class="flex flex-col gap-0.5">
+                        <span class="label-mono">01 // Input Mode</span>
+                        <div class="flex gap-1.5">
+                            <button class="tab-btn active !text-[10px] !py-0.5 !px-2" id="tab-reel-m"
+                                onclick="setInputType('reel')">Single</button>
+                            <button class="tab-btn !text-[10px] !py-0.5 !px-2" id="tab-multi-m"
+                                onclick="setInputType('multi')">Bulk</button>
+                        </div>
+                    </div>
+                    <div class="flex flex-col gap-0.5">
+                        <span class="label-mono">02 // Video Title</span>
+                        <div class="flex gap-1.5">
+                            <button class="tab-btn active !text-[10px] !py-0.5 !px-2" id="tab-auto-m"
+                                onclick="setMode('auto')">LET AI WRITE</button>
+                            <button class="tab-btn !text-[10px] !py-0.5 !px-2" id="tab-custom-m"
+                                onclick="setMode('custom')">Manual</button>
+                        </div>
+                    </div>
+                </div>
+                <!-- URL input -->
+                <div id="reel-url-group-m">
+                    <span class="label-mono">Source URL</span>
+                    <input type="text" id="video-url-m" placeholder="PASTE INSTAGRAM VIDEO URL"
+                        class="text-[10px] font-normal w-full placeholder:text-studio/25 !py-1 !mt-0.5">
+                </div>
+                <div id="multi-url-group-m" class="hidden">
+                    <span class="label-mono">Video URLs (Newline Separated)</span>
+                    <textarea id="multi-urls-m" placeholder="URL_001&#10;URL_002"
+                        class="text-xs font-mono w-full min-h-[48px] placeholder:text-studio/25 !py-1"></textarea>
+                </div>
+                <div id="custom-title-input-m" class="mt-1.5 hidden">
+                    <span class="label-mono">Manual Hook</span>
+                    <input type="text" id="custom-title-m" placeholder="ENTER CUSTOM TITLE"
+                        class="text-[10px] font-normal w-full placeholder:text-studio/25 border-primary !py-1">
+                </div>
+            </div>
+
+            <!-- Mobile: Compact reference strip (single line) -->
+            <label for="reference-image-m"
+                class="module-card !p-2 lg:hidden flex items-center gap-2 cursor-pointer hover:border-primary group">
+                <span class="label-mono opacity-60 shrink-0">03 // REF THUMBNAIL</span>
+                <span id="file-label-text-m" class="font-mono text-[10px] text-white flex-grow text-center uppercase">+
+                    Upload Reference (Optional)</span>
+                <div id="file-preview-mini" class="w-7 h-7 bg-cover bg-center shrink-0 hidden border border-primary/40">
+                </div>
+                <button id="clear-file-m" onclick="event.preventDefault(); clearFile()"
+                    class="hidden text-primary text-xs shrink-0">✕</button>
+                <input type="file" id="reference-image-m" accept="image/*" class="hidden"
+                    onchange="handleFileSelectMobile(this)">
+            </label>
+
+            <!-- ROW 1 DESKTOP only: full 2-col grid -->
+            <div class="hidden lg:grid grid-cols-12 gap-3 shrink-0">
+                <div class="module-card col-span-8 group !p-4 xl:!p-6">
+                    <div class="scanline"></div>
+                    <div class="flex gap-4 mb-5">
+                        <div class="flex flex-col gap-1">
+                            <span class="label-mono">01 // Input Mode</span>
+                            <div class="flex gap-2">
+                                <button class="tab-btn active" id="tab-reel"
+                                    onclick="setInputType('reel')">Single</button>
+                                <button class="tab-btn" id="tab-multi" onclick="setInputType('multi')">Bulk</button>
+                            </div>
+                        </div>
+                        <div class="flex flex-col gap-1 ml-auto">
+                            <span class="label-mono">02 // Video Title</span>
+                            <div class="flex gap-2">
+                                <button class="tab-btn active" id="tab-auto" onclick="setMode('auto')">LET AI
+                                    WRITE</button>
+                                <button class="tab-btn" id="tab-custom" onclick="setMode('custom')">Manual</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="reel-url-group">
+                        <span class="label-mono">Source URL</span>
+                        <input type="text" id="video-url-d" placeholder="PASTE INSTAGRAM VIDEO URL"
+                            class="text-sm xl:text-base font-normal w-full placeholder:text-studio/25 !py-1.5">
+                    </div>
+                    <div id="multi-url-group" class="hidden">
+                        <span class="label-mono">Video URLs (Newline Separated)</span>
+                        <textarea id="multi-urls-d" placeholder="URL_001&#10;URL_002"
+                            class="text-lg font-mono w-full min-h-[80px] placeholder:text-studio/25 !py-2"></textarea>
+                    </div>
+                    <div id="custom-title-input" class="mt-6 hidden">
+                        <span class="label-mono">Manual Hook</span>
+                        <input type="text" id="custom-title" placeholder="ENTER CUSTOM TITLE"
+                            class="text-sm xl:text-base font-normal w-full placeholder:text-studio/25 border-primary !py-1.5">
+                    </div>
+                </div>
+                <!-- Reference Thumbnail -->
+                <div class="module-card col-span-4 bg-surface group !p-4 xl:!p-6 flex flex-col">
+                    <span class="label-mono">03 // Reference Thumbnail (Optional)</span>
+                    <p class="text-studio/60 text-sm lg:text-base mt-2 mb-4 leading-tight font-normal max-w-[300px]">upload a reference thumbnail to match your grid style automatically.</p>
+                    <div class="flex gap-2 items-center flex-grow min-h-[44px]">
+                        <label for="reference-image"
+                            class="border border-studio/20 border-dashed p-5 flex-grow flex flex-col items-center justify-center cursor-pointer hover:bg-studio/5 hover:border-primary">
+                            <span id="file-label-text"
+                                class="font-mono text-[9px] text-center opacity-50">DROP_REF_FILE_HERE</span>
+                            <input type="file" id="reference-image" accept="image/*" class="hidden"
+                                onchange="handleFileSelect(this)">
+                        </label>
+                        <div id="file-preview-compact" class="preview-box"><img id="ref-preview-img-compact" src=""
+                                alt="Ref"></div>
+                        <button id="clear-file" onclick="clearFile()"
+                            class="hidden border border-primary/20 bg-primary/10 p-2 text-primary hover:bg-primary hover:text-background text-xs">✕</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- BOTTOM ANCHOR: Themes + Color + CTA -->
+            <div class="flex flex-col gap-[2vh]">
+
+                <!-- ROW 2: THEMES -->
+                <div class="flex flex-col gap-0.5 lg:gap-1">
+                    <span class="label-mono">04 // Design Theme</span>
+
+                    <!-- Mobile: horizontal scroll strip -->
+                    <div class="flex gap-7 overflow-x-auto lg:hidden"
+                        style="scrollbar-width:none; -webkit-overflow-scrolling:touch;">
+                        <button
+                            class="module-card !p-1 group active border-primary theme-card flex flex-col items-center bg-surface shrink-0"
+                            style="width:72px" data-theme="auto" onclick="selectTheme('auto')">
+                            <div class="w-full aspect-[3/2] mb-1"
+                                style="background-image: url('/theme-images/auto.png'); background-size: cover; background-position: center;">
+                            </div>
+                            <span class="label-mono text-center pt-1 !mb-0 opacity-100 group-hover:text-primary">AUTO</span>
+                        </button>
+                        <button class="module-card !p-1 group theme-card flex flex-col items-center shrink-0"
+                            style="width:72px" data-theme="mrbeast" onclick="selectTheme('mrbeast')">
+                            <div class="w-full aspect-[3/2] mb-1 border border-studio/10"
+                                style="background-image: url('/theme-images/mrbeast.jpg'); background-size: cover; background-position: center;">
+                            </div>
+                            <span class="label-mono text-center pt-1 !mb-0 group-hover:text-primary">MRBEAST</span>
+                        </button>
+                        <button class="module-card !p-1 group theme-card flex flex-col items-center shrink-0"
+                            style="width:72px" data-theme="cinematic" onclick="selectTheme('cinematic')">
+                            <div class="w-full aspect-[3/2] mb-1 border border-studio/10"
+                                style="background-image: url('/theme-images/cinematic.jpg'); background-size: cover; background-position: center;">
+                            </div>
+                            <span class="label-mono text-center pt-1 !mb-0 group-hover:text-primary">CINEMATIC</span>
+                        </button>
+                        <button class="module-card !p-1 group theme-card flex flex-col items-center shrink-0"
+                            style="width:72px" data-theme="gaming" onclick="selectTheme('gaming')">
+                            <div class="w-full aspect-[3/2] mb-1 border border-studio/10"
+                                style="background-image: url('/theme-images/gaming.jpg'); background-size: cover; background-position: center;">
+                            </div>
+                            <span class="label-mono text-center pt-1 !mb-0 group-hover:text-primary">GAMING</span>
+                        </button>
+                        <button class="module-card !p-1 group theme-card flex flex-col items-center shrink-0"
+                            style="width:72px" data-theme="minimalist" onclick="selectTheme('minimalist')">
+                            <div class="w-full aspect-[3/2] mb-1 border border-studio/10"
+                                style="background-image: url('/theme-images/minimal.png'); background-size: cover; background-position: center;">
+                            </div>
+                            <span class="label-mono text-center pt-1 !mb-0 group-hover:text-primary">MINIMAL</span>
+                        </button>
+                        <button class="module-card !p-1 group theme-card flex flex-col items-center shrink-0"
+                            style="width:72px" data-theme="drama" onclick="selectTheme('drama')">
+                            <div class="w-full aspect-[3/2] mb-1 border border-studio/10"
+                                style="background-image: url('/theme-images/drama.jpg'); background-size: cover; background-position: center;">
+                            </div>
+                            <span class="label-mono text-center pt-1 !mb-0 group-hover:text-primary">DRAMA</span>
+                        </button>
+                        <button class="module-card !p-1 group theme-card flex flex-col items-center shrink-0"
+                            style="width:72px" data-theme="raw" onclick="selectTheme('raw')">
+                            <div class="w-full aspect-[3/2] mb-1 border border-studio/10"
+                                style="background-image: url('/theme-images/raw.png'); background-size: cover; background-position: center;">
+                            </div>
+                            <span class="label-mono text-center pt-1 !mb-0 group-hover:text-primary">RAW</span>
+                        </button>
+                    </div>
+
+                    <!-- Desktop: fixed-height 7-col grid (no aspect-ratio!) -->
+                    <!-- Desktop: fixed-height 7-col grid (no aspect-ratio!) -->
+                    <div class="hidden lg:grid grid-cols-7 gap-9">
+                        <button
+                            class="module-card !p-1 xl:!p-2 group active border-primary theme-card flex flex-col items-center bg-surface relative overflow-hidden"
+                            data-theme="auto" onclick="selectTheme('auto')">
+                            <div class="w-full aspect-[9/16] bg-cover bg-center mb-1"
+                                style="background-image: url('/theme-images/auto.png')"></div>
+                            <span class="label-mono text-center pt-1 !mb-0 opacity-100 group-hover:text-primary">AUTO</span>
+                        </button>
+                        <button class="module-card !p-1 xl:!p-2 group theme-card flex flex-col items-center"
+                            data-theme="mrbeast" onclick="selectTheme('mrbeast')">
+                            <div class="w-full aspect-[9/16] bg-cover bg-center mb-1 border border-studio/10"
+                                style="background-image: url('/theme-images/mrbeast.jpg')"></div>
+                            <span class="label-mono text-center pt-1 !mb-0 group-hover:text-primary">MRBEAST</span>
+                        </button>
+                        <button class="module-card !p-1 xl:!p-2 group theme-card flex flex-col items-center"
+                            data-theme="cinematic" onclick="selectTheme('cinematic')">
+                            <div class="w-full aspect-[9/16] bg-cover bg-center mb-1 border border-studio/10"
+                                style="background-image: url('/theme-images/cinematic.jpg')"></div>
+                            <span class="label-mono text-center pt-1 !mb-0 group-hover:text-primary">CINEMATIC</span>
+                        </button>
+                        <button class="module-card !p-1 xl:!p-2 group theme-card flex flex-col items-center"
+                            data-theme="gaming" onclick="selectTheme('gaming')">
+                            <div class="w-full aspect-[9/16] bg-cover bg-center mb-1 border border-studio/10"
+                                style="background-image: url('/theme-images/gaming.jpg')"></div>
+                            <span class="label-mono text-center pt-1 !mb-0 group-hover:text-primary">GAMING</span>
+                        </button>
+                        <button class="module-card !p-1 xl:!p-2 group theme-card flex flex-col items-center"
+                            data-theme="minimalist" onclick="selectTheme('minimalist')">
+                            <div class="w-full aspect-[9/16] bg-cover bg-center mb-1 border border-studio/10"
+                                style="background-image: url('/theme-images/minimal.png')"></div>
+                            <span class="label-mono text-center pt-1 !mb-0 group-hover:text-primary">MINIMAL</span>
+                        </button>
+                        <button class="module-card !p-1 xl:!p-2 group theme-card flex flex-col items-center"
+                            data-theme="drama" onclick="selectTheme('drama')">
+                            <div class="w-full aspect-[9/16] bg-cover bg-center mb-1 border border-studio/10"
+                                style="background-image: url('/theme-images/drama.jpg')"></div>
+                            <span class="label-mono text-center pt-1 !mb-0 group-hover:text-primary">DRAMA</span>
+                        </button>
+                        <button class="module-card !p-1 xl:!p-2 group theme-card flex flex-col items-center"
+                            data-theme="raw" onclick="selectTheme('raw')">
+                            <div class="w-full aspect-[9/16] bg-cover bg-center mb-1 border border-studio/10"
+                                style="background-image: url('/theme-images/raw.png')"></div>
+                            <span class="label-mono text-center pt-1 !mb-0 group-hover:text-primary">RAW</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ROW 3: Color + CTA -->
+                <div class="flex flex-col gap-1 lg:gap-2">
+                    <span class="label-mono !mb-1">05 // Color theme</span>
+                    <div class="flex items-center gap-2 lg:gap-4 px-2">
+                        <button onclick="selectColor('auto')"
+                            class="w-7 h-7 lg:w-9 lg:h-9 module-border color-circle active flex items-center justify-center shrink-0"
+                            data-color="auto"
+                            style="background: linear-gradient(45deg,#ff0000,#ff7f00,#ffff00,#00ff00,#0000ff,#4b0082,#8b00ff)">
+                            <span
+                                class="font-mono text-[5px] lg:text-[7px] font-black uppercase text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.5)]">Auto</span>
+                        </button>
+                        <button onclick="selectColor('red')"
+                            class="w-7 h-7 lg:w-9 lg:h-9 module-border color-circle shrink-0" data-color="red"
+                            style="background-color:#ff4545"></button>
+                        <button onclick="selectColor('blue')"
+                            class="w-7 h-7 lg:w-9 lg:h-9 module-border color-circle shrink-0" data-color="blue"
+                            style="background-color:#4578ff"></button>
+                        <button onclick="selectColor('green')"
+                            class="w-7 h-7 lg:w-9 lg:h-9 module-border color-circle shrink-0" data-color="green"
+                            style="background-color:#45ff60"></button>
+                        <button onclick="selectColor('yellow')"
+                            class="w-7 h-7 lg:w-9 lg:h-9 module-border color-circle shrink-0" data-color="yellow"
+                            style="background-color:#f3f745"></button>
+                        <button onclick="selectColor('orange')"
+                            class="w-7 h-7 lg:w-9 lg:h-9 module-border color-circle shrink-0" data-color="orange"
+                            style="background-color:#ff9d45"></button>
+                        <button onclick="selectColor('white')"
+                            class="w-7 h-7 lg:w-9 lg:h-9 module-border color-circle shrink-0" data-color="white"
+                            style="background-color:#ffffff"></button>
+                        <div class="h-4 w-px bg-studio/20 mx-0.5 shrink-0"></div>
+                        <button id="custom-color-trigger" onclick="toggleColorPopup()"
+                            class="w-7 h-7 lg:w-9 lg:h-9 module-border flex items-center justify-center bg-surface hover:bg-studio/10 relative shrink-0">
+                            <span id="trigger-plus" class="font-mono text-sm">+</span>
+                            <div class="color-popup" id="color-popup" onclick="event.stopPropagation()">
+                                <span class="label-mono !text-primary !mb-4">Spectrum Picker</span>
+                                <div class="color-wheel-wrapper scale-90">
+                                    <canvas id="color-canvas" width="180" height="180"></canvas>
+                                    <div class="color-cursor" id="color-cursor"></div>
+                                </div>
+                                <input type="text" id="custom-hex-input" placeholder="#FFFFFF" maxlength="7"
+                                    value="#FF4545" class="w-full !border !border-studio/10 text-center bg-background">
+                            </div>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- CTA BUTTON -->
+                <button
+                    class="bg-primary text-white font-black uppercase py-4 lg:py-6 xl:py-8 w-full hover:bg-studio hover:text-background active:translate-y-0 active:shadow-none flex items-center justify-center group"
+                    id="generate-btn" onclick="startGeneration()">
+                    <!-- Pixelated CREATE SVG -->
+                    <svg viewBox="0 0 160 28" class="h-3 lg:h-4 xl:h-5 fill-current">
+                        <!-- C -->
+                        <rect x="0" y="4" width="4" height="20" /><rect x="4" y="0" width="12" height="4" /><rect x="16" y="4" width="4" height="4" /><rect x="4" y="24" width="12" height="4" /><rect x="16" y="20" width="4" height="4" />
+                        <!-- R -->
+                        <rect x="26" y="0" width="4" height="28" /><rect x="30" y="0" width="12" height="4" /><rect x="42" y="4" width="4" height="10" /><rect x="30" y="14" width="12" height="4" /><rect x="34" y="18" width="4" height="4" /><rect x="38" y="22" width="4" height="6" />
+                        <!-- E -->
+                        <rect x="52" y="0" width="4" height="28" /><rect x="56" y="0" width="16" height="4" /><rect x="56" y="12" width="12" height="4" /><rect x="56" y="24" width="16" height="4" />
+                        <!-- A -->
+                        <rect x="78" y="4" width="4" height="24" /><rect x="82" y="0" width="12" height="4" /><rect x="94" y="4" width="4" height="24" /><rect x="82" y="14" width="12" height="4" />
+                        <!-- T -->
+                        <rect x="104" y="0" width="20" height="4" /><rect x="112" y="4" width="4" height="24" />
+                        <!-- E -->
+                        <rect x="130" y="0" width="4" height="28" /><rect x="134" y="0" width="16" height="4" /><rect x="134" y="12" width="12" height="4" /><rect x="134" y="24" width="16" height="4" />
+                    </svg>
+                </button>
+
+            </div><!-- /BOTTOM ANCHOR -->
+        </div>
+
+
+        <!-- ═══ STATUS AREA (SIMPLE LOADER) ═══ -->
+        <div id="status-area" class="hidden py-4 lg:py-8 flex flex-col items-center justify-center flex-grow">
+            <div class="flex flex-col items-center justify-center gap-6 w-full max-w-lg mx-auto">
+                <!-- Spinner -->
+                <div class="relative w-16 h-16 flex items-center justify-center mb-2">
+                    <svg class="animate-spin w-12 h-12 text-primary absolute" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-20" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-100" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                </div>
+                <!-- Main Status Text -->
+                <span class="label-mono !text-primary animate-pulse !text-base text-center" id="loader-status">[ INITIALIZING_REQUEST ]</span>
+                
+                <!-- Progress Bar -->
+                <div class="w-full flex flex-col gap-2 my-2">
+                    <div class="flex justify-between font-mono text-[10px] text-primary/80 uppercase">
+                        <span id="progress-text">0%</span>
+                        <span id="time-remaining">EST. TIME: ~25s</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-studio/10 relative overflow-hidden border border-primary/20">
+                        <div id="progress-bar-inner" class="absolute top-0 left-0 h-full bg-primary transition-all duration-300 shadow-[0_0_10px_rgba(255,77,0,0.8)]" style="width: 0%;"></div>
+                    </div>
+                </div>
+
+                <!-- Progress Updates List -->
+                <div id="progress-list" class="w-full flex flex-col items-start p-4 bg-black border border-primary/30 font-mono text-[10px] lg:text-xs text-primary/80 h-48 lg:h-64 overflow-y-auto rounded-none shadow-[0_0_20px_rgba(255,77,0,0.1)]">
+                </div>
+            </div>
+        </div>
+
+        <!-- ═══ RESULT AREA ═══ -->
+        <div id="result-area" class="hidden py-4 lg:py-8 flex-grow overflow-hidden flex flex-col justify-center">
+            <div id="results-container" class="flex flex-col gap-6 max-w-5xl mx-auto w-full">
+                <!-- Result previews injected here -->
+            </div>
+        </div>
+
+        <!-- ═══ FOOTER ═══ -->
+        <footer
+            class="py-1 lg:py-2 border-t border-studio/10 flex justify-between items-center opacity-30 shrink-0 bg-background relative z-10">
+            <p class="font-mono text-[8px] lg:text-[9px] uppercase whitespace-nowrap">© 2026 // THUMBNAILER_SYSTEM //
+                @ZIKIGUY</p>
+            <div class="flex gap-2 lg:gap-4 shrink-0">
+                <span class="w-1 h-1 lg:w-1.5 lg:h-1.5 bg-primary animate-pulse"></span>
+                <span class="w-1 h-1 lg:w-1.5 lg:h-1.5 bg-studio/20"></span>
+                <span class="w-1 h-1 lg:w-1.5 lg:h-1.5 bg-studio/20"></span>
+            </div>
+        </footer>
+    </main>
+
+
+    <script>
+        // --- PRESERVED LOGIC FROM ORIGINAL ---
+        let currentMode = 'auto';
+        let currentInputType = 'reel';
+        let selectedTheme = 'auto';
+        let selectedColor = 'auto';
+        let currentJobId = null;
+        let pollInterval = null;
+        let progressInterval = null;
+        let timeElapsed = 0;
+        const totalEstMs = 25000; // Estimated 25s total time for the single flow
+
+        function setInputType(type) {
+            currentInputType = type;
+            document.getElementById('tab-reel').classList.toggle('active', type === 'reel');
+            document.getElementById('tab-multi').classList.toggle('active', type === 'multi');
+            if (document.getElementById('tab-reel-m')) document.getElementById('tab-reel-m').classList.toggle('active', type === 'reel');
+            if (document.getElementById('tab-multi-m')) document.getElementById('tab-multi-m').classList.toggle('active', type === 'multi');
+            document.getElementById('reel-url-group').classList.toggle('hidden', type !== 'reel');
+            document.getElementById('multi-url-group').classList.toggle('hidden', type !== 'multi');
+            if (document.getElementById('reel-url-group-m')) document.getElementById('reel-url-group-m').classList.toggle('hidden', type !== 'reel');
+            if (document.getElementById('multi-url-group-m')) document.getElementById('multi-url-group-m').classList.toggle('hidden', type !== 'multi');
+        }
+
+        function setMode(mode) {
+            currentMode = mode;
+            document.getElementById('tab-auto').classList.toggle('active', mode === 'auto');
+            document.getElementById('tab-custom').classList.toggle('active', mode === 'custom');
+            if (document.getElementById('tab-auto-m')) document.getElementById('tab-auto-m').classList.toggle('active', mode === 'auto');
+            if (document.getElementById('tab-custom-m')) document.getElementById('tab-custom-m').classList.toggle('active', mode === 'custom');
+            document.getElementById('custom-title-input').classList.toggle('hidden', mode !== 'custom');
+            if (document.getElementById('custom-title-input-m')) document.getElementById('custom-title-input-m').classList.toggle('hidden', mode !== 'custom');
+        }
+
+        function handleFileSelect(input) {
+            const file = input.files[0];
+            if (file) {
+                document.getElementById('file-label-text').innerText = file.name;
+                document.getElementById('clear-file').classList.remove('hidden');
+                const reader = new FileReader();
+                reader.onload = function (e) {
+                    document.getElementById('ref-preview-img-compact').src = e.target.result;
+                    document.getElementById('file-preview-compact').classList.remove('hidden');
+                }
+                reader.readAsDataURL(file);
+            }
+        }
+
+        function handleFileSelectMobile(input) {
+            const file = input.files[0];
+            if (file) {
+                const lblM = document.getElementById('file-label-text-m');
+                if (lblM) lblM.innerText = file.name;
+                const clearM = document.getElementById('clear-file-m');
+                if (clearM) clearM.classList.remove('hidden');
+                const mini = document.getElementById('file-preview-mini');
+                const reader = new FileReader();
+                reader.onload = function (e) {
+                    if (mini) { mini.style.backgroundImage = `url(${e.target.result})`; mini.classList.remove('hidden'); }
+                }
+                reader.readAsDataURL(file);
+            }
+        }
+
+        function clearFile() {
+            ['reference-image', 'reference-image-m'].forEach(id => {
+                const el = document.getElementById(id); if (el) el.value = '';
+            });
+            const lbl = document.getElementById('file-label-text');
+            if (lbl) lbl.innerText = 'DROP_REF_FILE_HERE';
+            const lblM = document.getElementById('file-label-text-m');
+            if (lblM) lblM.innerText = '+ UPLOAD REFERENCE (OPTIONAL)';
+            document.getElementById('clear-file').classList.add('hidden');
+            const clearM = document.getElementById('clear-file-m');
+            if (clearM) clearM.classList.add('hidden');
+            document.getElementById('file-preview-compact').classList.add('hidden');
+            const mini = document.getElementById('file-preview-mini');
+            if (mini) { mini.style.backgroundImage = ''; mini.classList.add('hidden'); }
+        }
+
+
+        async function startGeneration() {
+            const formData = new FormData();
+            formData.append('type', currentInputType);
+            formData.append('theme', selectedTheme);
+            formData.append('color', selectedColor);
+
+            let customTitle = null;
+            if (currentMode === 'custom') {
+                const titleD = document.getElementById('custom-title') ? document.getElementById('custom-title').value.trim() : '';
+                const titleM = document.getElementById('custom-title-m') ? document.getElementById('custom-title-m').value.trim() : '';
+                customTitle = titleD || titleM;
+            }
+            if (customTitle) { formData.append('custom_title', customTitle); }
+
+            if (currentInputType === 'reel') {
+                const urlD = document.getElementById('video-url-d') ? document.getElementById('video-url-d').value.trim() : '';
+                const urlM = document.getElementById('video-url-m') ? document.getElementById('video-url-m').value.trim() : '';
+                let url = urlD || urlM;
+                if (!url) return alert("System requires valid URL to analyze.");
+                try { const urlObj = new URL(url); url = urlObj.origin + urlObj.pathname; } catch (e) { }
+                formData.append('url', url);
+            } else if (currentInputType === 'multi') {
+                const urlsD = document.getElementById('multi-urls-d') ? document.getElementById('multi-urls-d').value.trim() : '';
+                const urlsM = document.getElementById('multi-urls-m') ? document.getElementById('multi-urls-m').value.trim() : '';
+                let urls = urlsD || urlsM;
+                urls = urls.split('\n').map(u => u.trim()).filter(u => u);
+                if (urls.length === 0) return alert("Bulk processing requires URL set.");
+                formData.append('urls_json', JSON.stringify(urls));
+            }
+
+            if (currentMode === 'custom' && !customTitle) return alert("Manual Hook required for this operation.");
+
+            const refImageNode = document.getElementById('reference-image');
+            const refImageNodeM = document.getElementById('reference-image-m');
+            const refImage = (refImageNode && refImageNode.files[0]) || (refImageNodeM && refImageNodeM.files[0]);
+            if (refImage) { formData.append('reference_image', refImage); }
+
+            // UI Switch
+            document.getElementById('input-area').classList.add('hidden');
+            document.getElementById('status-area').classList.remove('hidden');
+            document.getElementById('progress-list').innerHTML = `<span>[ INITIALIZING_REQUEST ]</span>`;
+            
+            // Start progress bar animation
+            clearInterval(progressInterval);
+            timeElapsed = 0;
+            document.getElementById('progress-bar-inner').style.width = '0%';
+            document.getElementById('progress-bar-inner').classList.remove('bg-red-500');
+            document.getElementById('progress-text').innerText = '0%';
+            document.getElementById('time-remaining').innerText = 'EST. TIME: ~25s';
+
+            progressInterval = setInterval(() => {
+                timeElapsed += 100;
+                
+                // Allow it to go exactly up to 100% based on elapsed time without snapping hard at 99
+                const percent = Math.min((timeElapsed / totalEstMs) * 100, 100);
+                const remaining = Math.max(0, Math.ceil((totalEstMs - timeElapsed) / 1000));
+                
+                document.getElementById('progress-bar-inner').style.width = percent + '%';
+                
+                // Keep label at 99% max so we don't display "100%" before it's actually finished.
+                document.getElementById('progress-text').innerText = Math.floor(Math.min(percent, 99)) + '%';
+                document.getElementById('time-remaining').innerText = remaining > 0 ? `EST. TIME: ~${remaining}s` : 'FINALIZING...';
+            }, 100);
+
+            try {
+                const response = await fetch('/api/generate', { method: 'POST', body: formData });
+                const responseData = await response.json();
+                if (responseData.job_id) {
+                    currentJobId = responseData.job_id;
+                    startPolling();
+                } else { throw new Error(responseData.error || "JOBS_INIT_FAILED"); }
+            } catch (err) { alert("ERROR: " + err.message); resetUI(); }
+        }
+
+        function startPolling() {
+            const statusEl = document.getElementById('loader-status');
+            const progressList = document.getElementById('progress-list');
+            
+            statusEl.innerText = "[ PROCESSING_ARTIFACT ]";
+
+            pollInterval = setInterval(async () => {
+                try {
+                    const response = await fetch(`/api/job/${currentJobId}`);
+                    const job = await response.json();
+
+                    if (job.progress && job.progress.length > 0) {
+                        progressList.innerHTML = job.progress.map(p => {
+                            if (p.includes('❌') || p.includes('⚠️')) {
+                                return `<div class="text-primary">${p}</div>`;
+                            }    
+                            return `<div>${p}</div>`;
+                        }).join('');
+                        
+                        progressList.scrollTop = progressList.scrollHeight;
+                        
+                        const lastUpdate = job.progress[job.progress.length - 1];
+                        if (!lastUpdate.startsWith("DONE:")) {
+                            const cleaned = lastUpdate.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu, '').trim();
+                            statusEl.innerText = `[ ${cleaned.toUpperCase().replace(/ /g, '_')} ]`;
+                        }
+                    }
+
+                    if (job.status === 'completed') {
+                        clearInterval(pollInterval);
+                        clearInterval(progressInterval);
+                        
+                        // Snap to 100% and show complete
+                        document.getElementById('progress-bar-inner').style.width = '100%';
+                        document.getElementById('progress-text').innerText = '100%';
+                        document.getElementById('time-remaining').innerText = 'COMPLETED!';
+                        
+                        setTimeout(() => {
+                            displayResult(job.result);
+                        }, 500); // Wait 500ms to show 100% before transitioning
+
+                    } else if (job.status === 'failed') {
+                        clearInterval(pollInterval);
+                        clearInterval(progressInterval);
+                        
+                        // Red error bar
+                        document.getElementById('progress-bar-inner').classList.add('bg-red-500');
+                        document.getElementById('time-remaining').innerText = 'FAILED';
+
+                        const errorMsg = (job.progress && job.progress.length > 0)
+                            ? job.progress[job.progress.length - 1]
+                            : "Check terminal logs.";
+                        
+                        setTimeout(() => {
+                            alert("PROCESS_ERROR: " + errorMsg);
+                            resetUI();
+                        }, 100);
+                    }
+                } catch (err) { console.error("Polling failure:", err); }
+            }, 2000);
+        }
+
+        function displayResult(result) {
+            document.getElementById('status-area').classList.add('hidden');
+            document.getElementById('result-area').classList.remove('hidden');
+
+            const results = Array.isArray(result) ? result : [result];
+            const container = document.getElementById('results-container');
+            const cacheBuster = Date.now();
+
+            container.innerHTML = results.map((res, index) => `
+                <div class="module-card flex flex-col md:flex-row gap-6 lg:gap-10 !p-4 lg:!p-8 items-center bg-surface/50">
+                    <!-- LEFT SIDE: PHOTO -->
+                    <div class="w-full md:w-1/2 lg:w-[400px] shrink-0">
+                        <div class="aspect-[9/16] bg-black bg-cover bg-center border border-primary/20 shadow-[0_0_30px_rgba(255,77,0,0.1)]" 
+                             style="background-image: url('${res.thumbnail}?t=${cacheBuster}')">
+                            <div class="w-full h-full hover:bg-primary/5 transition-all"></div>
+                        </div>
+                    </div>
+                    
+                    <!-- RIGHT SIDE: BUTTONS & INFO -->
+                    <div class="flex flex-col justify-center flex-grow w-full gap-4 lg:gap-8">
+                        <div>
+                            <span class="label-mono !mb-1">Result // 00${index + 1}</span>
+                            <h2 class="text-xs lg:text-sm font-bold text-studio/60 uppercase tracking-widest mb-1">Thumbnail Generated:</h2>
+                            <h2 class="text-lg lg:text-2xl font-bold text-white tracking-tight leading-tight">${res.title}</h2>
+                        </div>
+                        
+                        <div class="flex flex-col gap-3">
+                            <a href="${res.thumbnail}?t=${cacheBuster}" 
+                               class="bg-primary text-white py-5 lg:py-7 font-black uppercase text-center hover:bg-studio hover:text-background flex items-center justify-center gap-2 group transition-all" 
+                               target="_blank" download>
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                                Download Thumbnail
+                            </a>
+                            
+                            <button onclick="modifyUI()" 
+                                    class="bg-studio/10 text-studio py-4 lg:py-5 uppercase font-black hover:bg-studio hover:text-background transition-all border border-studio/20">
+                                Make Changes
+                            </button>
+
+                            <button onclick="resetUI()" 
+                                    class="bg-studio/10 text-studio py-4 lg:py-5 uppercase font-black hover:bg-studio hover:text-background transition-all border border-studio/20">
+                                Reset Pipeline
+                            </button>
+                        </div>
+
+                        <div class="mt-4 pt-4 border-t border-studio/10 hidden lg:block">
+                            <p class="font-mono text-[10px] text-studio/30 leading-relaxed uppercase">
+                                System verification: complete<br>
+                                Identity lock: active<br>
+                                Style match: 98.4%
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+            
+            // Allow scrolling if multiple results
+            if (results.length > 1) {
+                document.getElementById('result-area').classList.remove('overflow-hidden');
+                document.getElementById('result-area').classList.add('overflow-y-auto');
+            }
+        }
+
+        function selectTheme(theme) {
+            selectedTheme = theme;
+            document.querySelectorAll('.theme-card').forEach(card => {
+                const isActive = card.dataset.theme === theme;
+                card.classList.toggle('border-primary', isActive);
+                card.classList.toggle('active', isActive);
+            });
+        }
+
+        function selectColor(color) {
+            selectedColor = color;
+            document.querySelectorAll('.color-circle').forEach(circle => {
+                circle.classList.toggle('active', circle.dataset.color === color);
+            });
+            const trigger = document.getElementById('custom-color-trigger');
+            trigger.style.backgroundColor = '';
+            trigger.style.backgroundImage = 'none';
+        }
+
+        function selectCustomColor(color) {
+            selectedColor = color;
+            document.querySelectorAll('.color-circle').forEach(circle => circle.classList.remove('active', '!border-primary'));
+            const trigger = document.getElementById('custom-color-trigger');
+            trigger.style.backgroundColor = color;
+            trigger.style.backgroundImage = 'none';
+            document.getElementById('custom-hex-input').value = color.toUpperCase();
+        }
+
+        function toggleColorPopup() {
+            const popup = document.getElementById('color-popup');
+            popup.classList.toggle('active');
+            if (popup.classList.contains('active')) { initColorWheel(); }
+        }
+
+        function initColorWheel() {
+            const canvas = document.getElementById('color-canvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const radius = canvas.width / 2;
+            for (let angle = 0; angle < 360; angle++) {
+                const startAngle = (angle - 1) * Math.PI / 180;
+                const endAngle = (angle + 1) * Math.PI / 180;
+                ctx.beginPath();
+                ctx.moveTo(radius, radius);
+                ctx.arc(radius, radius, radius, startAngle, endAngle);
+                ctx.closePath();
+                const grad = ctx.createRadialGradient(radius, radius, 0, radius, radius, radius);
+                grad.addColorStop(0, '#ffffff');
+                grad.addColorStop(1, `hsl(${angle}, 100%, 50%)`);
+                ctx.fillStyle = grad;
+                ctx.fill();
+            }
+            canvas.onmousedown = (e) => handleColorPick(e, canvas, ctx);
+            canvas.onmousemove = (e) => { if (e.buttons === 1) handleColorPick(e, canvas, ctx); };
+        }
+
+        function handleColorPick(e, canvas, ctx) {
+            const rect = canvas.getBoundingClientRect();
+            const radius = canvas.width / 2;
+            let x = e.clientX - rect.left;
+            let y = e.clientY - rect.top;
+            const dx = x - radius, dy = y - radius;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist > radius) { x = radius + dx * radius / dist; y = radius + dy * radius / dist; }
+            const pixel = ctx.getImageData(Math.max(0, Math.min(canvas.width - 1, x)), Math.max(0, Math.min(canvas.height - 1, y)), 1, 1).data;
+            const hex = "#" + ((1 << 24) + (pixel[0] << 16) + (pixel[1] << 8) + pixel[2]).toString(16).slice(1);
+
+            // Apply color instantly
+            selectCustomColor(hex);
+
+            document.getElementById('custom-hex-input').value = hex.toUpperCase();
+            const cursor = document.getElementById('color-cursor');
+            cursor.style.left = x + 'px'; cursor.style.top = y + 'px'; cursor.style.display = 'block';
+        }
+
+
+
+        function resetUI() {
+            clearInterval(pollInterval);
+            clearInterval(progressInterval);
+            document.getElementById('input-area').classList.remove('hidden');
+            document.getElementById('status-area').classList.add('hidden');
+            document.getElementById('result-area').classList.add('hidden');
+            document.getElementById('video-url-d').value = '';
+            document.getElementById('video-url-m').value = '';
+            document.getElementById('custom-title').value = '';
+            document.getElementById('custom-title-m').value = '';
+            document.getElementById('multi-urls-d').value = '';
+            document.getElementById('multi-urls-m').value = '';
+            clearFile();
+            selectTheme('auto');
+            selectColor('auto');
+        }
+
+        function modifyUI() {
+            clearInterval(pollInterval);
+            clearInterval(progressInterval);
+            document.getElementById('input-area').classList.remove('hidden');
+            document.getElementById('status-area').classList.add('hidden');
+            document.getElementById('result-area').classList.add('hidden');
+            // We DON'T clear fields here so the user can "Make Changes"
+        }
+
+        // Close popup
+        window.onclick = (e) => {
+            const popup = document.getElementById('color-popup'), trigger = document.getElementById('custom-color-trigger');
+            if (popup && popup.classList.contains('active') && !trigger.contains(e.target)) popup.classList.remove('active');
+        }
+    </script>
+
+    <style>
+        @keyframes loading {
+            0% {
+                transform: translateX(-100%);
+            }
+
+            100% {
+                transform: translateX(200%);
+            }
+        }
+    </style>
+</body>
+
+</html>

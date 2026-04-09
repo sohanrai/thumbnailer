@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+ENV/
+.env
+
+# Project specific
+downloads/
+generated-thumbnails/
+*.log
+.DS_Store
