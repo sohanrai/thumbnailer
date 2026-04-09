@@ -41,7 +41,12 @@
     </script>
     <style type="text/tailwindcss">
         @layer base {
-            body { @apply bg-background text-studio font-body selection:bg-primary selection:text-background; }
+            body { 
+                @apply bg-background text-studio font-body selection:bg-primary selection:text-background min-h-screen overflow-y-auto;
+            }
+            @media (min-width: 1024px) {
+                body { height: 100dvh; @apply overflow-hidden; }
+            }
             h1, h2, h3 { @apply font-heading uppercase tracking-tighter; }
             * { @apply rounded-none transition-all duration-300 ease-out; }
             input, textarea { @apply bg-transparent outline-none border-b-2 border-primary focus:border-studio px-0 py-4; }
@@ -141,7 +146,7 @@
     </style>
 </head>
 
-<body class="overflow-hidden p-2 md:p-4 lg:p-6 xl:p-8 flex flex-col items-center" style="height:100dvh">
+<body class="p-4 lg:p-6 xl:p-8 flex flex-col items-center">
     <div class="grain-overlay"></div>
 
     <!-- Background Decoration -->
@@ -149,15 +154,15 @@
         <h1 class="text-[40vw] leading-none select-none font-black">THUMBNAILER</h1>
     </div>
 
-    <main class="max-w-[1400px] mx-auto w-full h-full flex flex-col lg:overflow-hidden">
+    <main class="max-w-[1400px] mx-auto w-full lg:w-full h-full flex flex-col lg:overflow-hidden min-h-0">
 
         <!-- ═══ HEADER ═══ -->
         <header class="flex justify-between items-center lg:items-end pt-4 pb-2 lg:pt-0 lg:mb-6 shrink-0">
             <!-- Mobile header: horizontal logo + tagline -->
             <div class="flex flex-col lg:hidden w-fit">
-                <img src="/static/thlogo.png" alt="thumbnailer" class="h-14 object-contain w-fit">
-                <p class="font-mono text-[11px] text-white uppercase leading-none -mt-1.5 m-0 text-left">
-                    Create an IG Thumbnail in one click
+                <img src="/static/thlogo.png" alt="thumbnailer" class="h-10 object-contain w-fit">
+                <p class="font-mono text-[10px] text-white uppercase leading-none mt-1 m-0 text-left opacity-60">
+                    AI THUMBNAIL GENERATOR // v0.2
                 </p>
             </div>
             <!-- Desktop header: stacked (original feel, reduced size) -->
@@ -180,60 +185,63 @@
         <div id="input-area" class="flex flex-col gap-[3vh] lg:gap-[4vh] flex-grow min-h-0 justify-start pb-[2vh]">
 
             <!-- ROW 1 MOBILE: Input card (compact) -->
-            <div class="module-card group !p-2.5 lg:hidden">
+            <div class="module-card group !p-4 lg:hidden">
                 <div class="scanline"></div>
-                <!-- Tabs row: 01 + 02 side by side -->
-                <div class="flex items-end justify-between mb-2">
-                    <div class="flex flex-col gap-0.5">
-                        <span class="label-mono">01 // Input Mode</span>
-                        <div class="flex gap-1.5">
-                            <button class="tab-btn active !text-[10px] !py-0.5 !px-2" id="tab-reel-m"
-                                onclick="setInputType('reel')">Single</button>
-                            <button class="tab-btn !text-[10px] !py-0.5 !px-2" id="tab-multi-m"
-                                onclick="setInputType('multi')">Bulk</button>
+                <div class="flex flex-col gap-4">
+                    <div class="flex justify-between gap-4">
+                        <div class="flex flex-col gap-1 flex-1">
+                            <span class="label-mono !mb-1.5">01 // Input Mode</span>
+                            <div class="flex gap-1.5">
+                                <button class="tab-btn active flex-1 !text-[10px] !py-1.5 !px-2" id="tab-reel-m"
+                                    onclick="setInputType('reel')">Single</button>
+                                <button class="tab-btn flex-1 !text-[10px] !py-1.5 !px-2" id="tab-multi-m"
+                                    onclick="setInputType('multi')">Bulk</button>
+                            </div>
+                        </div>
+                        <div class="flex flex-col gap-1 flex-1 text-right">
+                            <span class="label-mono !mb-1.5">02 // Video Title</span>
+                            <div class="flex gap-1.5 justify-end">
+                                <button class="tab-btn active !text-[10px] !py-1.5 !px-2" id="tab-auto-m"
+                                    onclick="setMode('auto')">AUTO</button>
+                                <button class="tab-btn !text-[10px] !py-1.5 !px-2" id="tab-custom-m"
+                                    onclick="setMode('custom')">Manual</button>
+                            </div>
                         </div>
                     </div>
-                    <div class="flex flex-col gap-0.5">
-                        <span class="label-mono">02 // Video Title</span>
-                        <div class="flex gap-1.5">
-                            <button class="tab-btn active !text-[10px] !py-0.5 !px-2" id="tab-auto-m"
-                                onclick="setMode('auto')">LET AI WRITE</button>
-                            <button class="tab-btn !text-[10px] !py-0.5 !px-2" id="tab-custom-m"
-                                onclick="setMode('custom')">Manual</button>
-                        </div>
+
+                    <div id="reel-url-group-m">
+                        <span class="label-mono !mb-1.5">Source URL</span>
+                        <input type="text" id="video-url-m" placeholder="PASTE INSTAGRAM VIDEO URL"
+                            class="text-xs font-normal w-full placeholder:text-studio/25 !py-2 !mt-0.5">
                     </div>
-                </div>
-                <!-- URL input -->
-                <div id="reel-url-group-m">
-                    <span class="label-mono">Source URL</span>
-                    <input type="text" id="video-url-m" placeholder="PASTE INSTAGRAM VIDEO URL"
-                        class="text-[10px] font-normal w-full placeholder:text-studio/25 !py-1 !mt-0.5">
-                </div>
-                <div id="multi-url-group-m" class="hidden">
-                    <span class="label-mono">Video URLs (Newline Separated)</span>
-                    <textarea id="multi-urls-m" placeholder="URL_001&#10;URL_002"
-                        class="text-xs font-mono w-full min-h-[48px] placeholder:text-studio/25 !py-1"></textarea>
-                </div>
-                <div id="custom-title-input-m" class="mt-1.5 hidden">
-                    <span class="label-mono">Manual Hook</span>
-                    <input type="text" id="custom-title-m" placeholder="ENTER CUSTOM TITLE"
-                        class="text-[10px] font-normal w-full placeholder:text-studio/25 border-primary !py-1">
+                    <div id="multi-url-group-m" class="hidden">
+                        <span class="label-mono !mb-1.5">Video URLs (Newline Separated)</span>
+                        <textarea id="multi-urls-m" placeholder="URL_001&#10;URL_002"
+                            class="text-xs font-mono w-full min-h-[64px] placeholder:text-studio/25 !py-2"></textarea>
+                    </div>
+                    <div id="custom-title-input-m" class="hidden">
+                        <span class="label-mono !mb-1.5">Manual Hook</span>
+                        <input type="text" id="custom-title-m" placeholder="ENTER CUSTOM TITLE"
+                            class="text-xs font-normal w-full placeholder:text-studio/25 border-primary !py-2">
+                    </div>
                 </div>
             </div>
 
             <!-- Mobile: Compact reference strip (single line) -->
-            <label for="reference-image-m"
-                class="module-card !p-2 lg:hidden flex items-center gap-2 cursor-pointer hover:border-primary group">
-                <span class="label-mono opacity-60 shrink-0">03 // REF THUMBNAIL</span>
-                <span id="file-label-text-m" class="font-mono text-[10px] text-white flex-grow text-center uppercase">+
-                    Upload Reference (Optional)</span>
-                <div id="file-preview-mini" class="w-7 h-7 bg-cover bg-center shrink-0 hidden border border-primary/40">
-                </div>
-                <button id="clear-file-m" onclick="event.preventDefault(); clearFile()"
-                    class="hidden text-primary text-xs shrink-0">✕</button>
-                <input type="file" id="reference-image-m" accept="image/*" class="hidden"
-                    onchange="handleFileSelectMobile(this)">
-            </label>
+            <div class="module-card lg:hidden !p-4 flex flex-col gap-2">
+                <span class="label-mono !mb-1">03 // REF THUMBNAIL (OPTIONAL)</span>
+                <p class="text-studio/40 text-[10px] leading-tight mb-2 uppercase">Match your grid style automatically by uploading a reference.</p>
+                <label for="reference-image-m" class="flex items-center gap-4 cursor-pointer hover:border-primary group bg-studio/5 border border-dashed border-studio/20 p-3">
+                    <div id="file-preview-mini" class="w-10 h-10 bg-cover bg-center shrink-0 hidden border border-primary/40"></div>
+                    <div id="file-label-text-m" class="font-mono text-[10px] text-white flex-grow uppercase opacity-60">
+                        + Upload Image
+                    </div>
+                    <button id="clear-file-m" onclick="event.preventDefault(); clearFile()"
+                        class="hidden text-primary text-xs shrink-0 p-2">✕</button>
+                    <input type="file" id="reference-image-m" accept="image/*" class="hidden"
+                        onchange="handleFileSelectMobile(this)">
+                </label>
+            </div>
 
             <!-- ROW 1 DESKTOP only: full 2-col grid -->
             <div class="hidden lg:grid grid-cols-12 gap-3 shrink-0">
@@ -297,11 +305,9 @@
             <div class="flex flex-col gap-[2vh]">
 
                 <!-- ROW 2: THEMES -->
-                <div class="flex flex-col gap-0.5 lg:gap-1">
+                <div class="flex flex-col gap-2">
                     <span class="label-mono">04 // Design Theme</span>
-
-                    <!-- Mobile: horizontal scroll strip -->
-                    <div class="flex gap-7 overflow-x-auto lg:hidden"
+                    <div class="flex gap-4 overflow-x-auto lg:hidden py-1 px-1 -mx-1"
                         style="scrollbar-width:none; -webkit-overflow-scrolling:touch;">
                         <button
                             class="module-card !p-1 group active border-primary theme-card flex flex-col items-center bg-surface shrink-0"
@@ -506,7 +512,7 @@
         </div>
 
         <!-- ═══ RESULT AREA ═══ -->
-        <div id="result-area" class="hidden py-4 lg:py-8 flex-grow overflow-hidden flex flex-col justify-center">
+        <div id="result-area" class="hidden py-4 lg:py-8 flex-grow lg:overflow-hidden flex flex-col justify-center">
             <div id="results-container" class="flex flex-col gap-6 max-w-5xl mx-auto w-full">
                 <!-- Result previews injected here -->
             </div>
